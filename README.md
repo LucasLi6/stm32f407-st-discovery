@@ -23,6 +23,7 @@ Firmware for the STM32F407VET6 (Cortex-M4, 168 MHz, 512 KB Flash / 128 KB RAM), 
   - PCA9685 16-channel PWM / servo driver (software I2C: SCL=PB6, SDA=PB7).
   - Electric push rod `MP` (relays 6-8, H-bridge), CP push rod (relays 4-5), lift platform `LIFT` (relays 2-3).
   - Servo motion, limit switches, presets, and thread-script storage.
+- **RFID**: RC522 (MFRC522) reads a card's 4-byte UID via the `rfid` shell command.
 
 ## Flash Layout
 
@@ -51,7 +52,7 @@ Every region is a whole number of sectors, so each can be erased independently. 
 │   └── oled.c             OLED display
 ├── applications/          RT-Thread application
 │   ├── main.c             Application entry point
-│   ├── hardware/          pca9685 / relay / pushrod / cprod / lift
+│   ├── hardware/          pca9685 / pcf8574 / rc522 / relay / pushrod / cprod / lift
 │   ├── esp8266/           WiFi driver (STA/AP)
 │   ├── oled/              OLED display
 │   ├── shell/             Terminal shell
@@ -83,6 +84,7 @@ Connect at 115200-8-1-N, reset the board, and type `help` to list commands. Comm
 | :--- | :--- |
 | `help` / `hardware` | Show help |
 | `info` / `who` / `reset` | System info / connections / reset |
+| `rfid` | Scan an RFID card and print its 4-byte UID |
 | `led on\|off\|blink` | LED control |
 | `oled <line> <text>` | OLED text (lines 2-4) |
 | `wifi show\|save\|delete\|mode` | WiFi config and STA/AP switching |
@@ -92,6 +94,7 @@ Connect at 115200-8-1-N, reset the board, and type `help` to list commands. Comm
 | `LIFT <UP\|DN> [ms\|end]` | Lift platform (relays 2-3, limit-switch aware) |
 | `set S<n> P<m> ...` | Save servo / push-rod presets |
 | `Run <name>` / `edit <name>` | Run / edit a thread script (Thread1..16) |
+| `sync <name>` (script line) | Start another script in parallel (up to 3 extra) |
 | `stop` | Stop everything and reset actuators |
 
 ### OTA Update
@@ -118,6 +121,8 @@ Or manually: type `ota serial` / `ota wifi` in the shell → the device reboots 
 | ESP8266 UART2 | PA2 (TX) / PA3 (RX) |
 | LED (active-low) | PA1 |
 | Relays 1-8 (active-low) | PE0..PE7 |
+| Relays 9-16 (PCF8574, I2C 0x20, active-low) | P0..P7 (I2C: SCL=PB12, SDA=PB13) |
 | PCA9685 software I2C | SCL=PB6, SDA=PB7 |
+| RFID RC522 (MFRC522, bit-bang SPI) | SCK=PA5, MISO=PA6, MOSI=PA7, CS=PA4, RST=PA8, IRQ=PA0 |
 | Push-rod limit switch | PC0 |
 | Lift bottom limit switch | PC1 (S2) |

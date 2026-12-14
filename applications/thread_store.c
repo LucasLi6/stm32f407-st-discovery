@@ -43,10 +43,26 @@ static int                _run_idx = -1;
 static rt_thread_t        _runner_tid = RT_NULL;
 static struct rt_semaphore _run_sem;
 
-/* nested-thread support: active call stack (recursion check) + per-depth line buffer */
-static int  _run_stack[THREAD_MAX];              /* active thread indices */
-static int  _run_depth = 0;
-static char _run_line[THREAD_MAX][LINE_MAX + 1]; /* one line buffer per nesting depth */
+/* Parallel script slots.  Index 0 is the main runner; 1..PAR_SLOTS are the
+ * extra concurrent workers started by `sync <name>` ("最多额外 3 个进程").
+ * Each context owns its own nesting stack and per-depth line buffer, so
+ * concurrent scripts never share parser state. */
+#define PAR_SLOTS        3
+#define PAR_THREAD_STACK 4096
+#define PAR_THREAD_PRIO  18
+
+typedef struct {
+    volatile int busy;          /* main: executing; worker: slot claimed/running */
+    int          run_idx;       /* top-level script index assigned to this context */
+    int          depth;         /* nesting depth (Run) */
+    int          stack[THREAD_MAX];
+    char         line[THREAD_MAX][LINE_MAX + 1];
+    struct rt_semaphore sem;    /* worker wake-up (worker slots only) */
+    rt_thread_t  tid;
+} run_ctx_t;
+
+static run_ctx_t _ctx[1 + PAR_SLOTS];
+#define _MAIN_CTX (&_ctx[0])
 
 /* editor state */
 static int  _edit_idx = -1;
@@ -102,17 +118,77 @@ static void _wait_servo(uint8_t n)
     while (servo_motion_busy(n) && !_stop) rt_thread_mdelay(5);
 }
 
-static int _run_in_stack(int idx)
+static int _run_in_stack(run_ctx_t *ctx, int idx)
 {
-    for (int i = 0; i < _run_depth; i++)
-        if (_run_stack[i] == idx) return 1;
+    for (int i = 0; i < ctx->depth; i++)
+        if (ctx->stack[i] == idx) return 1;
     return 0;
 }
 
-static void _run_script(int idx);   /* forward decl (defined below) */
+static void _run_script(run_ctx_t *ctx, int idx);   /* forward decl (defined below) */
+
+/* start `<name>` in a free parallel slot; current script continues immediately.
+ * Rejects unknown names, duplicates already active in any context, and a 4th
+ * concurrent worker — deterministic, no dynamic thread creation. */
+static void _sync_start(const char *name)
+{
+    int t = thread_store_index(name);
+    if (t < 0)
+    {
+        char msg[THREAD_NAME_MAX + 32];
+        rt_snprintf(msg, sizeof(msg), "sync: unknown thread %s\r\n", name);
+        shell_put(msg);
+        return;
+    }
+
+    int slot = 0;
+    int dup  = 0;
+
+    rt_enter_critical();
+    /* duplicate check across every active context (queued/current/nested) */
+    for (int s = 0; s <= PAR_SLOTS && !dup; s++)
+    {
+        run_ctx_t *c = &_ctx[s];
+        if (!c->busy) continue;
+        if (c->run_idx == t) { dup = 1; break; }
+        for (int i = 0; i < c->depth; i++)
+            if (c->stack[i] == t) { dup = 1; break; }
+    }
+    if (!dup)
+    {
+        for (int s = 1; s <= PAR_SLOTS; s++)
+        {
+            if (!_ctx[s].busy)
+            {
+                _ctx[s].busy    = 1;
+                _ctx[s].run_idx = t;
+                _ctx[s].depth   = 0;
+                slot = s;
+                break;
+            }
+        }
+    }
+    rt_exit_critical();
+
+    if (dup)
+    {
+        char msg[THREAD_NAME_MAX + 40];
+        rt_snprintf(msg, sizeof(msg), "sync %s: already running, skipped\r\n",
+                    thread_store_name(t));
+        shell_put(msg);
+        return;
+    }
+    if (slot == 0)
+    {
+        shell_put("sync: no free parallel slot (max 3)\r\n");
+        return;
+    }
+
+    rt_sem_release(&_ctx[slot].sem);
+}
 
 /* execute one script line (sequential semantics) */
-static void _script_exec_line(char *line)
+static void _script_exec_line(run_ctx_t *ctx, char *line)
 {
     char *av[8];
     int ac = _parse_line(line, av, 8);
@@ -121,6 +197,13 @@ static void _script_exec_line(char *line)
     char *cmd = av[0];
     char c0 = cmd[0];
     if (c0 >= 'a' && c0 <= 'z') c0 -= 32;
+
+    /* sync <线程名> —— 并行运行另一线程，不阻塞当前脚本（必须在 S<n> 之前判断） */
+    if (c0 == 'S' && _ci_eq(cmd, "SYNC"))
+    {
+        if (ac >= 2) _sync_start(av[1]);
+        return;
+    }
 
     /* S<n> <deg|OFF|P<m>> [ms] */
     if (c0 == 'S' && cmd[1])
@@ -263,15 +346,15 @@ static void _script_exec_line(char *line)
         if (ac < 2) return;
         int t = thread_store_index(av[1]);
         if (t < 0) return;                       /* 未知线程名：忽略 */
-        if (_run_in_stack(t))
+        if (_run_in_stack(ctx, t))
         {
             char msg[THREAD_NAME_MAX + 32];
             rt_snprintf(msg, sizeof(msg), "Recursive Run %s ignored\r\n", thread_store_name(t));
             shell_put(msg);
             return;
         }
-        if (_run_depth >= THREAD_MAX) { shell_put("Run nesting too deep\r\n"); return; }
-        _run_script(t);
+        if (ctx->depth >= THREAD_MAX) { shell_put("Run nesting too deep\r\n"); return; }
+        _run_script(ctx, t);
         return;
     }
 
@@ -309,6 +392,13 @@ static int _validate_line(const char *line)
     char *cmd = av[0];
     char c0 = cmd[0];
     if (c0 >= 'a' && c0 <= 'z') c0 -= 32;
+
+    /* sync <线程名> —— 必须在 S<n> 之前判断（"sync" 也以 S 开头） */
+    if (c0 == 'S' && _ci_eq(cmd, "SYNC"))
+    {
+        if (ac != 2) return 0;
+        return (thread_store_index(av[1]) >= 0);
+    }
 
     /* S<n> <deg|OFF|P<m>> [ms] */
     if (c0 == 'S' && cmd[1])
@@ -404,13 +494,16 @@ static int _validate_line(const char *line)
     return 0;
 }
 
-/* run one thread's script lines.  A "Run <name>" line recurses into that
- * thread (index pushed onto _run_stack so a cycle is refused); the per-depth
- * line buffer keeps each nesting level from clobbering its caller. */
-static void _run_script(int idx)
+/* run one thread's script lines inside `ctx`.  A "Run <name>" line recurses
+ * into that thread in the same context (index pushed onto ctx->stack so a
+ * cycle is refused); the per-depth line buffer keeps each nesting level from
+ * clobbering its caller.  A "sync <name>" line starts another context in
+ * parallel and returns immediately. */
+static void _run_script(run_ctx_t *ctx, int idx)
 {
-    _run_stack[_run_depth++] = idx;
-    char *line = _run_line[_run_depth - 1];
+    if (ctx->depth >= THREAD_MAX) return;
+    ctx->stack[ctx->depth++] = idx;
+    char *line = ctx->line[ctx->depth - 1];
 
     const char *ls = _thr_text[idx];   /* '\0'-terminated */
     while (*ls && !_stop)
@@ -421,23 +514,61 @@ static void _run_script(int idx)
         if (len > LINE_MAX - 1) len = LINE_MAX - 1;
         rt_memcpy(line, ls, len);
         line[len] = '\0';
-        _script_exec_line(line);
+        _script_exec_line(ctx, line);
         ls = (*nl == '\n') ? nl + 1 : nl;
     }
 
-    _run_depth--;
+    ctx->depth--;
+}
+
+/* persistent worker threads for `sync` — wait on their semaphore, run the
+ * assigned script, then release the slot. */
+static void _parallel_runner(void *p)
+{
+    run_ctx_t *ctx = (run_ctx_t *)p;
+    while (1)
+    {
+        rt_sem_take(&ctx->sem, RT_WAITING_FOREVER);
+        _run_script(ctx, ctx->run_idx);
+        rt_enter_critical();
+        ctx->busy = 0;
+        rt_exit_critical();
+    }
 }
 
 static void _runner(void *p)
 {
+    run_ctx_t *ctx = _MAIN_CTX;
     while (1)
     {
         rt_sem_take(&_run_sem, RT_WAITING_FOREVER);
         int idx = _run_idx;
         _stop = 0;
-        _run_depth = 0;
+        ctx->depth = 0;
+        ctx->run_idx = idx;
+        rt_enter_critical();
+        ctx->busy = 1;
+        rt_exit_critical();
 
-        _run_script(idx);
+        _run_script(ctx, idx);
+
+        rt_enter_critical();
+        ctx->busy = 0;
+        rt_exit_critical();
+
+        /* Implicit join: keep _running=1 until every `sync` worker has
+         * finished, so no new Run can start while a worker still drives an
+         * actuator.  Workers abort promptly when _stop is set. */
+        for (;;)
+        {
+            int any = 0;
+            rt_enter_critical();
+            for (int s = 1; s <= PAR_SLOTS; s++)
+                if (_ctx[s].busy) any = 1;
+            rt_exit_critical();
+            if (!any) break;
+            rt_thread_mdelay(5);
+        }
 
         _running = 0;
         /* UTF-8 byte escapes (ARMCC V5 reads source as GBK, keep literals ASCII):
@@ -552,6 +683,21 @@ int thread_store_init(void)
     rt_sem_init(&_run_sem, "thrsem", 0, RT_IPC_FLAG_FIFO);
     _runner_tid = rt_thread_create("thrun", _runner, RT_NULL, 4096, 18, 10);
     if (_runner_tid != RT_NULL) rt_thread_startup(_runner_tid);
+
+    /* pre-create the 3 `sync` workers: no dynamic thread creation mid-script */
+    for (int s = 1; s <= PAR_SLOTS; s++)
+    {
+        char sname[8], tname[8];
+        _ctx[s].busy    = 0;
+        _ctx[s].run_idx = -1;
+        _ctx[s].depth   = 0;
+        rt_snprintf(sname, sizeof(sname), "thrs%d", s);
+        rt_sem_init(&_ctx[s].sem, sname, 0, RT_IPC_FLAG_FIFO);
+        rt_snprintf(tname, sizeof(tname), "thrw%d", s);
+        _ctx[s].tid = rt_thread_create(tname, _parallel_runner, &_ctx[s],
+                                       PAR_THREAD_STACK, PAR_THREAD_PRIO, 10);
+        if (_ctx[s].tid != RT_NULL) rt_thread_startup(_ctx[s].tid);
+    }
 
     return need;
 }

@@ -37,7 +37,7 @@ static void i2c_delay(void)
 /* -------- software I2C -------- */
 static void I2C_Init(void)
 {
-    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOBEN;
+   RCC->AHB1ENR |= RCC_AHB1ENR_GPIOBEN;
 
     /* PB8/PB9: open-drain output — matches the proven F103 reference driver.
      * Open-drain releases the line for a high level and lets the OLED module's

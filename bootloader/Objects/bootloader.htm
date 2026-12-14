@@ -3,7 +3,7 @@
 <title>Static Call Graph - [.\bootloader\Objects\bootloader.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image .\bootloader\Objects\bootloader.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060528: Last Updated: Sun Aug 23 18:32:50 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060528: Last Updated: Sun Oct 25 17:58:00 2026
 <BR><P>
 <H3>Maximum Stack Usage =       1640 bytes + Unknown(Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -30,16 +30,16 @@ Global Symbols
 <BR><BR>[Called By]<UL><LI><a href="#[2d]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;meta_load
 </UL>
 
-<P><STRONG><a name="[54]"></a>__aeabi_memcpy8</STRONG> (Thumb, 0 bytes, Stack size 0 bytes, memcpya.o(.text), UNUSED)
+<P><STRONG><a name="[55]"></a>__aeabi_memcpy8</STRONG> (Thumb, 0 bytes, Stack size 0 bytes, memcpya.o(.text), UNUSED)
 
 <P><STRONG><a name="[6]"></a>__aeabi_memset</STRONG> (Thumb, 14 bytes, Stack size 0 bytes, memseta.o(.text), UNUSED)
 <BR><BR>[Called By]<UL><LI><a href="#[7]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;_memset$wrapper
 <LI><a href="#[5]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;__aeabi_memclr
 </UL>
 
-<P><STRONG><a name="[55]"></a>__aeabi_memset4</STRONG> (Thumb, 0 bytes, Stack size 0 bytes, memseta.o(.text), UNUSED)
+<P><STRONG><a name="[56]"></a>__aeabi_memset4</STRONG> (Thumb, 0 bytes, Stack size 0 bytes, memseta.o(.text), UNUSED)
 
-<P><STRONG><a name="[56]"></a>__aeabi_memset8</STRONG> (Thumb, 0 bytes, Stack size 0 bytes, memseta.o(.text), UNUSED)
+<P><STRONG><a name="[57]"></a>__aeabi_memset8</STRONG> (Thumb, 0 bytes, Stack size 0 bytes, memseta.o(.text), UNUSED)
 
 <P><STRONG><a name="[5]"></a>__aeabi_memclr</STRONG> (Thumb, 4 bytes, Stack size 0 bytes, memseta.o(.text), UNUSED)
 <BR><BR>[Calls]<UL><LI><a href="#[6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;__aeabi_memset
@@ -49,7 +49,7 @@ Global Symbols
 <BR><BR>[Called By]<UL><LI><a href="#[2d]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;meta_load
 </UL>
 
-<P><STRONG><a name="[57]"></a>__aeabi_memclr8</STRONG> (Thumb, 0 bytes, Stack size 0 bytes, memseta.o(.text), UNUSED)
+<P><STRONG><a name="[58]"></a>__aeabi_memclr8</STRONG> (Thumb, 0 bytes, Stack size 0 bytes, memseta.o(.text), UNUSED)
 
 <P><STRONG><a name="[7]"></a>_memset$wrapper</STRONG> (Thumb, 18 bytes, Stack size 8 bytes, memseta.o(.text), UNUSED)
 <BR><BR>[Calls]<UL><LI><a href="#[6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;__aeabi_memset
@@ -68,7 +68,7 @@ Global Symbols
 <LI><a href="#[29]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;b_strstr
 </UL>
 
-<P><STRONG><a name="[1]"></a>Default_Handler</STRONG> (Thumb, 4 bytes, Stack size 0 bytes, main.o(i.Default_Handler))
+<P><STRONG><a name="[1]"></a>Default_Handler</STRONG> (Thumb, 36 bytes, Stack size 0 bytes, main.o(i.Default_Handler))
 <BR>[Address Reference Count : 1]<UL><LI> main.o(RESET)
 </UL>
 <P><STRONG><a name="[c]"></a>OLED_Clear</STRONG> (Thumb, 42 bytes, Stack size 16 bytes, oled.o(i.OLED_Clear))
@@ -125,7 +125,7 @@ Global Symbols
 <LI><a href="#[1f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;boot_check_and_run
 </UL>
 
-<P><STRONG><a name="[4]"></a>Reset_Handler</STRONG> (Thumb, 222 bytes, Stack size 8 bytes, main.o(i.Reset_Handler))
+<P><STRONG><a name="[4]"></a>Reset_Handler</STRONG> (Thumb, 254 bytes, Stack size 8 bytes, main.o(i.Reset_Handler))
 <BR><BR>[Stack]<UL><LI>Max Depth = 1640<LI>Call Chain = Reset_Handler &rArr; ota_flow &rArr; receive_firmware &rArr; tcp_ota &rArr; tcp_ymodem_receive &rArr; flash_write_bytes &rArr; flash_write_words
 </UL>
 <BR>[Calls]<UL><LI><a href="#[1b]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_uart_init
@@ -147,10 +147,11 @@ Global Symbols
 <P><STRONG><a name="[3]"></a>USART2_IRQHandler</STRONG> (Thumb, 60 bytes, Stack size 0 bytes, esp8266_at.o(i.USART2_IRQHandler))
 <BR>[Address Reference Count : 1]<UL><LI> main.o(RESET)
 </UL>
-<P><STRONG><a name="[23]"></a>at_cmd</STRONG> (Thumb, 66 bytes, Stack size 536 bytes, esp8266_at.o(i.at_cmd))
+<P><STRONG><a name="[23]"></a>at_cmd</STRONG> (Thumb, 102 bytes, Stack size 536 bytes, esp8266_at.o(i.at_cmd))
 <BR><BR>[Stack]<UL><LI>Max Depth = 620<LI>Call Chain = at_cmd &rArr; esp_drain &rArr; rb_read
 </UL>
 <BR>[Calls]<UL><LI><a href="#[27]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;b_strstr
+<LI><a href="#[21]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;_dbg_s
 <LI><a href="#[25]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;esp_send_str
 <LI><a href="#[26]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;esp_recv
 <LI><a href="#[24]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;esp_drain
@@ -175,13 +176,14 @@ Global Symbols
 <BR><BR>[Stack]<UL><LI>Max Depth = 12<LI>Call Chain = crc16
 </UL>
 <BR>[Called By]<UL><LI><a href="#[48]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;read_pkt
-<LI><a href="#[4f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
+<LI><a href="#[50]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
 </UL>
 
-<P><STRONG><a name="[24]"></a>esp_drain</STRONG> (Thumb, 48 bytes, Stack size 72 bytes, esp8266_at.o(i.esp_drain))
+<P><STRONG><a name="[24]"></a>esp_drain</STRONG> (Thumb, 76 bytes, Stack size 72 bytes, esp8266_at.o(i.esp_drain))
 <BR><BR>[Stack]<UL><LI>Max Depth = 84<LI>Call Chain = esp_drain &rArr; rb_read
 </UL>
 <BR>[Calls]<UL><LI><a href="#[3a]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;rb_read
+<LI><a href="#[21]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;_dbg_s
 </UL>
 <BR>[Called By]<UL><LI><a href="#[28]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;at_cmd_wait
 <LI><a href="#[23]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;at_cmd
@@ -237,7 +239,7 @@ Global Symbols
 <LI><a href="#[38]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;flash_write_words
 </UL>
 <BR>[Called By]<UL><LI><a href="#[4c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_receive
-<LI><a href="#[4f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
+<LI><a href="#[50]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
 </UL>
 
 <P><STRONG><a name="[38]"></a>flash_write_words</STRONG> (Thumb, 82 bytes, Stack size 24 bytes, flash_ops.o(i.flash_write_words))
@@ -252,28 +254,29 @@ Global Symbols
 <LI><a href="#[32]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;copy_slot
 </UL>
 
-<P><STRONG><a name="[4e]"></a>uart_irq_on</STRONG> (Thumb, 84 bytes, Stack size 8 bytes, esp8266_at.o(i.uart_irq_on))
+<P><STRONG><a name="[4f]"></a>uart_irq_on</STRONG> (Thumb, 84 bytes, Stack size 8 bytes, esp8266_at.o(i.uart_irq_on))
 <BR><BR>[Stack]<UL><LI>Max Depth = 8<LI>Call Chain = uart_irq_on
 </UL>
 <BR>[Called By]<UL><LI><a href="#[4b]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ota
 </UL>
 
 <P><STRONG><a name="[49]"></a>ymodem_getc</STRONG> (Thumb, 44 bytes, Stack size 0 bytes, ymodem.o(i.ymodem_getc))
-<BR><BR>[Called By]<UL><LI><a href="#[53]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;wait_hdr
+<BR><BR>[Called By]<UL><LI><a href="#[54]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;wait_hdr
 <LI><a href="#[48]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;read_pkt
 </UL>
 
-<P><STRONG><a name="[52]"></a>ymodem_putc</STRONG> (Thumb, 22 bytes, Stack size 0 bytes, ymodem.o(i.ymodem_putc))
+<P><STRONG><a name="[53]"></a>ymodem_putc</STRONG> (Thumb, 22 bytes, Stack size 0 bytes, ymodem.o(i.ymodem_putc))
 <BR><BR>[Called By]<UL><LI><a href="#[4c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_receive
 <LI><a href="#[1c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;uart_puts
+<LI><a href="#[4e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;uart_put_hex8
 </UL>
 
 <P><STRONG><a name="[4c]"></a>ymodem_receive</STRONG> (Thumb, 348 bytes, Stack size 1064 bytes, ymodem.o(i.ymodem_receive))
 <BR><BR>[Stack]<UL><LI>Max Depth = 1248<LI>Call Chain = ymodem_receive &rArr; read_pkt &rArr; crc16
 </UL>
-<BR>[Calls]<UL><LI><a href="#[53]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;wait_hdr
+<BR>[Calls]<UL><LI><a href="#[54]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;wait_hdr
 <LI><a href="#[48]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;read_pkt
-<LI><a href="#[52]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_putc
+<LI><a href="#[53]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_putc
 <LI><a href="#[3f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;flash_write_bytes
 </UL>
 <BR>[Called By]<UL><LI><a href="#[20]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;serial_ota_wait
@@ -437,11 +440,12 @@ Local Symbols
 <LI><a href="#[2c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;begin_flash_app1
 </UL>
 
-<P><STRONG><a name="[1e]"></a>ota_flow</STRONG> (Thumb, 90 bytes, Stack size 32 bytes, main.o(i.ota_flow))
+<P><STRONG><a name="[1e]"></a>ota_flow</STRONG> (Thumb, 108 bytes, Stack size 32 bytes, main.o(i.ota_flow))
 <BR><BR>[Stack]<UL><LI>Max Depth = 1632<LI>Call Chain = ota_flow &rArr; receive_firmware &rArr; tcp_ota &rArr; tcp_ymodem_receive &rArr; flash_write_bytes &rArr; flash_write_words
 </UL>
 <BR>[Calls]<UL><LI><a href="#[17]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;OLED_ShowString
 <LI><a href="#[31]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;vector_ok
+<LI><a href="#[1c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;uart_puts
 <LI><a href="#[20]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;serial_ota_wait
 <LI><a href="#[47]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;restore_backup
 <LI><a href="#[46]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;receive_firmware
@@ -493,23 +497,25 @@ Local Symbols
 <BR><BR>[Called By]<UL><LI><a href="#[1f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;boot_check_and_run
 </UL>
 
-<P><STRONG><a name="[51]"></a>tcp_getc</STRONG> (Thumb, 88 bytes, Stack size 12 bytes, main.o(i.tcp_getc))
+<P><STRONG><a name="[52]"></a>tcp_getc</STRONG> (Thumb, 88 bytes, Stack size 12 bytes, main.o(i.tcp_getc))
 <BR><BR>[Stack]<UL><LI>Max Depth = 12<LI>Call Chain = tcp_getc
 </UL>
-<BR>[Called By]<UL><LI><a href="#[4f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
+<BR>[Called By]<UL><LI><a href="#[50]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
 </UL>
 
-<P><STRONG><a name="[4b]"></a>tcp_ota</STRONG> (Thumb, 618 bytes, Stack size 304 bytes, main.o(i.tcp_ota))
+<P><STRONG><a name="[4b]"></a>tcp_ota</STRONG> (Thumb, 820 bytes, Stack size 304 bytes, main.o(i.tcp_ota))
 <BR><BR>[Stack]<UL><LI>Max Depth = 1584<LI>Call Chain = tcp_ota &rArr; tcp_ymodem_receive &rArr; flash_write_bytes &rArr; flash_write_words
 </UL>
-<BR>[Calls]<UL><LI><a href="#[4e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;uart_irq_on
+<BR>[Calls]<UL><LI><a href="#[4f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;uart_irq_on
 <LI><a href="#[4d]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;esp_uart_init
 <LI><a href="#[25]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;esp_send_str
 <LI><a href="#[26]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;esp_recv
 <LI><a href="#[24]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;esp_drain
 <LI><a href="#[28]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;at_cmd_wait
 <LI><a href="#[23]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;at_cmd
-<LI><a href="#[4f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
+<LI><a href="#[1c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;uart_puts
+<LI><a href="#[4e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;uart_put_hex8
+<LI><a href="#[50]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
 <LI><a href="#[30]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;delay_ms
 <LI><a href="#[29]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;b_strstr
 <LI><a href="#[42]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;__NVIC_DisableIRQ
@@ -519,17 +525,25 @@ Local Symbols
 <BR>[Called By]<UL><LI><a href="#[46]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;receive_firmware
 </UL>
 
-<P><STRONG><a name="[50]"></a>tcp_putc</STRONG> (Thumb, 24 bytes, Stack size 0 bytes, main.o(i.tcp_putc))
-<BR><BR>[Called By]<UL><LI><a href="#[4f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
+<P><STRONG><a name="[51]"></a>tcp_putc</STRONG> (Thumb, 24 bytes, Stack size 0 bytes, main.o(i.tcp_putc))
+<BR><BR>[Called By]<UL><LI><a href="#[50]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ymodem_receive
 </UL>
 
-<P><STRONG><a name="[4f]"></a>tcp_ymodem_receive</STRONG> (Thumb, 852 bytes, Stack size 1216 bytes, main.o(i.tcp_ymodem_receive))
+<P><STRONG><a name="[50]"></a>tcp_ymodem_receive</STRONG> (Thumb, 852 bytes, Stack size 1216 bytes, main.o(i.tcp_ymodem_receive))
 <BR><BR>[Stack]<UL><LI>Max Depth = 1280<LI>Call Chain = tcp_ymodem_receive &rArr; flash_write_bytes &rArr; flash_write_words
 </UL>
 <BR>[Calls]<UL><LI><a href="#[3f]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;flash_write_bytes
 <LI><a href="#[4a]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;crc16
-<LI><a href="#[50]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_putc
-<LI><a href="#[51]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_getc
+<LI><a href="#[51]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_putc
+<LI><a href="#[52]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_getc
+</UL>
+<BR>[Called By]<UL><LI><a href="#[4b]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ota
+</UL>
+
+<P><STRONG><a name="[4e]"></a>uart_put_hex8</STRONG> (Thumb, 30 bytes, Stack size 8 bytes, main.o(i.uart_put_hex8))
+<BR><BR>[Stack]<UL><LI>Max Depth = 8<LI>Call Chain = uart_put_hex8
+</UL>
+<BR>[Calls]<UL><LI><a href="#[53]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_putc
 </UL>
 <BR>[Called By]<UL><LI><a href="#[4b]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ota
 </UL>
@@ -537,9 +551,11 @@ Local Symbols
 <P><STRONG><a name="[1c]"></a>uart_puts</STRONG> (Thumb, 22 bytes, Stack size 8 bytes, main.o(i.uart_puts))
 <BR><BR>[Stack]<UL><LI>Max Depth = 8<LI>Call Chain = uart_puts
 </UL>
-<BR>[Calls]<UL><LI><a href="#[52]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_putc
+<BR>[Calls]<UL><LI><a href="#[53]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_putc
 </UL>
 <BR>[Called By]<UL><LI><a href="#[4]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Reset_Handler
+<LI><a href="#[4b]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;tcp_ota
+<LI><a href="#[1e]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ota_flow
 </UL>
 
 <P><STRONG><a name="[31]"></a>vector_ok</STRONG> (Thumb, 42 bytes, Stack size 0 bytes, main.o(i.vector_ok))
@@ -576,7 +592,7 @@ Local Symbols
 <BR>[Called By]<UL><LI><a href="#[4c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_receive
 </UL>
 
-<P><STRONG><a name="[53]"></a>wait_hdr</STRONG> (Thumb, 44 bytes, Stack size 8 bytes, ymodem.o(i.wait_hdr))
+<P><STRONG><a name="[54]"></a>wait_hdr</STRONG> (Thumb, 44 bytes, Stack size 8 bytes, ymodem.o(i.wait_hdr))
 <BR><BR>[Stack]<UL><LI>Max Depth = 8<LI>Call Chain = wait_hdr
 </UL>
 <BR>[Calls]<UL><LI><a href="#[49]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;ymodem_getc
@@ -594,7 +610,9 @@ Local Symbols
 </UL>
 <BR>[Calls]<UL><LI><a href="#[22]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;_dbg
 </UL>
-<BR>[Called By]<UL><LI><a href="#[28]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;at_cmd_wait
+<BR>[Called By]<UL><LI><a href="#[24]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;esp_drain
+<LI><a href="#[28]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;at_cmd_wait
+<LI><a href="#[23]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;at_cmd
 </UL>
 
 <P><STRONG><a name="[27]"></a>b_strstr</STRONG> (Thumb, 54 bytes, Stack size 24 bytes, esp8266_at.o(i.b_strstr))

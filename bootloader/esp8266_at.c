@@ -65,7 +65,16 @@ void esp_send_str(const char *s) {
     while (*s) { while (!(USART2->SR & USART_SR_TXE)); USART2->DR = *s++; }
 }
 
-void esp_drain(void) { char d[64]; if(_irq_on) while(rb_read(d,sizeof(d))>0); while(USART2->SR&USART_SR_RXNE)(void)(USART2->DR&0xFF); }
+void esp_drain(void) {
+    char d[64];
+    _dbg_s("[D1]");
+    if(_irq_on) while(rb_read(d,sizeof(d))>0);
+    _dbg_s("[D2]");
+    /* Bounded: never hang on a continuously-transmitting module. */
+    int n = 0;
+    while(n < 512 && (USART2->SR & USART_SR_RXNE)) { (void)(USART2->DR & 0xFF); n++; }
+    _dbg_s("[D3]");
+}
 
 /* Non-blocking: read whatever is available now from ring buffer + DR. */
 int esp_poll(char *buf, int max)
@@ -115,9 +124,13 @@ static char *b_strstr(const char *h, int hl, const char *n) {
 }
 
 int at_cmd(const char *cmd, const char *expect, int to) {
-    char buf[512]; esp_drain();
-    if(cmd) esp_send_str(cmd);
+    char buf[512];
+    _dbg_s("[AT] drain");
+    esp_drain();
+    _dbg_s("[AT] drain-done");
+    if(cmd) { _dbg_s("[AT] send:"); _dbg_s(cmd); esp_send_str(cmd); _dbg_s("[AT] send-done"); }
     int n=esp_recv(buf,sizeof(buf),to,100);
+    _dbg_s("[AT] recv-done");
     return b_strstr(buf,n,expect)?0:-1;
 }
 

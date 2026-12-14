@@ -5,6 +5,10 @@
  * dedicated runner thread executes one script sequentially: a timed servo move
  * blocks the script until the channel is idle again (顺序等待).  `stop` sets a
  * flag the runner checks every step so it can abort promptly.
+ *
+ * Script line `sync <name>` starts another thread in one of 3 pre-created
+ * worker contexts and returns immediately, so both scripts run concurrently
+ * (max 3 extra; the run stays "running" until all workers finish).
  */
 
 #ifndef __THREAD_STORE_H__

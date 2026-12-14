@@ -16,6 +16,7 @@
 #include "../hardware/pushrod.h"
 #include "../hardware/cprod.h"
 #include "../hardware/lift.h"
+#include "../hardware/rc522.h"
 #include "../servo_motion.h"
 #include "../preset_store.h"
 #include "../thread_store.h"
@@ -201,6 +202,7 @@ static void cmd_help(int argc, char **argv)
     shell_write("  help          - show help\r\n");
     shell_write("  led  on/off   - turn LED on/off\r\n");
     shell_write("  info          - system info\r\n");
+    shell_write("  rfid          - scan RFID card (print UID)\r\n");
     shell_write("  reset         - reset MCU\r\n");
     shell_write("  ota [serial|wifi] - OTA update\r\n");
     shell_write("  who           - show connections\r\n");
@@ -209,7 +211,7 @@ static void cmd_help(int argc, char **argv)
     shell_write("  S<n> <deg> [ms]  - servo n rotate (0-180); ms=0..10000 timed\r\n");
     shell_write("  S<n> OFF         - servo n off (no PWM)\r\n");
     shell_write("  S<n> P<m>        - servo n apply preset m (1-8)\r\n");
-    shell_write("  RL<n> ON|OFF     - relay n (1 only; 2-8 = actuators)\r\n");
+    shell_write("  RL<n> ON|OFF     - relay n (1, 9-16 free; 2-8 = actuators)\r\n");
     shell_write("  MP <UP|DN> [ms]  - push rod; MP END / MP OFF / MP STOP / MP P<m>\r\n");
     shell_write("  CP <UP|DN> [ms]  - CP push rod; CP OFF / CP STOP / CP P<m>\r\n");
     shell_write("  LIFT <UP|DN> [ms|end] - lift platform; LIFT OFF / LIFT STOP\r\n");
@@ -218,6 +220,7 @@ static void cmd_help(int argc, char **argv)
     shell_write("  set CP P<m> <UP|DN|OFF>       - save CP pushrod preset\r\n");
     shell_write("  show S<n> | show MP | show CP | show <name> - view presets/script\r\n");
     shell_write("  Run <name>       - run thread script (Thread1..16)\r\n");
+    shell_write("  sync <name>      - in script: run another thread in parallel (max 3)\r\n");
     shell_write("  edit <name>      - edit thread (insert/edit/delete/quit)\r\n");
     shell_write("  stop             - stop everything + reset actuators\r\n");
     shell_write("  hardware      - full hardware help\r\n");
@@ -236,6 +239,38 @@ static void cmd_led(int argc, char **argv)
 static void cmd_info(int argc, char **argv)
 {
     shell_write("\r\n  STM32F407VET6  Cortex-M4  168MHz  512KB Flash  128KB RAM\r\n\r\n");
+}
+
+static void cmd_rfid(int argc, char **argv)
+{
+    uint8_t uid[4];
+    char buf[48];
+
+    if (rc522_init() != 0)
+    {
+        shell_write("RC522 not detected\r\n");
+        return;
+    }
+
+    shell_write("Scan card...\r\n");
+
+    {
+        uint32_t t0 = rt_tick_get();
+        while (rt_tick_get() - t0 < rt_tick_from_millisecond(15000))
+        {
+            if (rc522_request(RT_NULL) == 0 && rc522_anticoll(uid) == 0)
+            {
+                rc522_select(uid);   /* activate card so it stops answering REQA */
+                rt_snprintf(buf, sizeof(buf), "Card UID: %02X %02X %02X %02X\r\n",
+                            uid[0], uid[1], uid[2], uid[3]);
+                shell_write(buf);
+                return;
+            }
+            rt_thread_mdelay(50);
+        }
+    }
+
+    shell_write("Timeout: no card\r\n");
 }
 
 static void cmd_reset(int argc, char **argv)
@@ -451,11 +486,11 @@ static void cmd_servo(int argc, char **argv, int num)
     shell_write(buf);
 }
 
-/* relay: RL<n> ON|OFF, n=1 (only relay 1 is free; 2-8 reserved for actuators) */
+/* relay: RL<n> ON|OFF; RL1 and RL9-16 free, RL2-8 reserved for actuators */
 static void cmd_relay(int argc, char **argv, int num)
 {
     int on;
-    if (num == 2 || num == 3 || num == 4 || num == 5 || num == 6 || num == 7 || num == 8) {
+    if (num >= 2 && num <= 8) {
         shell_write("RL2-8 are reserved (2-3=LIFT, 4-5=CP, 6-8=MP).\r\n");
         shell_write("Use: LIFT <UP|DN> [ms|end] | MP ... | CP ...\r\n");
         return;
@@ -868,6 +903,8 @@ static void cmd_stop(int argc, char **argv)
     cprod_off();     /* CP: RL4 on, RL5 off */
     lift_off();      /* LIFT: RL2/RL3 off */
     relay_set(1, 0); /* free relay 1 off */
+    for (int i = 9; i <= 16; i++)
+        relay_set(i, 0);   /* PCF8574 relays (RL9-16) off */
     shell_write("Stopped, actuators reset\r\n");
 }
 
@@ -878,7 +915,8 @@ static void cmd_hardware(int argc, char **argv)
     shell_write("  S<n> <deg> [ms] - servo n (0-15): rotate to deg; optional ms (0..10000)\r\n");
     shell_write("  S<n> OFF        - servo n off (no PWM)\r\n");
     shell_write("  S<n> P<m>       - servo n apply preset m (1-8)\r\n");
-    shell_write("  RL<n> ON|OFF    - relay n (1 only); RL2-3 = LIFT, RL4-5 = CP, RL6-8 = MP\r\n");
+    shell_write("  RL<n> ON|OFF    - relay n (1, 9-16 free); RL2-3=LIFT, RL4-5=CP, RL6-8=MP\r\n");
+    shell_write("                  - RL9-16 = PCF8574 (I2C) relays\r\n");
     shell_write("  MP <UP|DN> [ms] - push rod: up/down, 0..20000 ms (omit = continuous)\r\n");
     shell_write("  MP OFF/STOP/P<m> - push rod off / stop / preset\r\n");
     shell_write("  MP END           - push rod DN until limit switch (PC0) triggers\r\n");
@@ -891,6 +929,7 @@ static void cmd_hardware(int argc, char **argv)
     shell_write("  set MP P<m> <UP|DN|OFF>      - save pushrod preset m\r\n");
     shell_write("  set CP P<m> <UP|DN|OFF>      - save CP pushrod preset m\r\n");
     shell_write("  Run <name>      - run thread script (Thread1..16)\r\n");
+    shell_write("  sync <name>     - script line: start thread in parallel (max 3 extra)\r\n");
     shell_write("  edit <name>     - edit thread; then insert/edit/delete/quit\r\n");
     shell_write("  stop            - stop script + reset all actuators\r\n");
     shell_write("\r\n");
@@ -900,6 +939,7 @@ static const struct shell_cmd _table[] = {
     {"help",  "show help",       cmd_help},
     {"led",   "led <on|off|blink>", cmd_led},
     {"info",  "system info",     cmd_info},
+    {"rfid",  "scan RFID card (print UID)", cmd_rfid},
     {"reset", "reset mcu",       cmd_reset},
     {"ota",   "reboot to OTA mode", cmd_ota},
     {"who",   "connections",     cmd_who},
@@ -1027,7 +1067,7 @@ static void shell_exec(char *line)
     if ((argv[0][0] == 'R' || argv[0][0] == 'r') &&
         (argv[0][1] == 'L' || argv[0][1] == 'l') && argv[0][2] != '\0') {
         int n;
-        if (_atoi_strict(argv[0] + 2, &n) && n >= 1 && n <= 8) { cmd_relay(argc, argv, n); return; }
+        if (_atoi_strict(argv[0] + 2, &n) && n >= 1 && n <= 16) { cmd_relay(argc, argv, n); return; }
     }
     if ((argv[0][0] == 'M' || argv[0][0] == 'm') &&
         (argv[0][1] == 'P' || argv[0][1] == 'p') && argv[0][2] == '\0') {

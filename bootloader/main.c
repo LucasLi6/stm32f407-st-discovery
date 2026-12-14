@@ -28,6 +28,8 @@ extern volatile int _rb_w, _rb_r;
  * Vector table (Cortex-M4, STM32F407)
  * ======================================================================== */
 
+extern unsigned int Image$$RW_IRAM1$$Base;
+extern unsigned int Load$$RW_IRAM1$$Base;
 extern unsigned int Image$$RW_IRAM1$$ZI$$Base;
 extern unsigned int Image$$RW_IRAM1$$ZI$$Limit;
 
@@ -55,7 +57,12 @@ const uint32_t _vectors[98] = {
     [54] = (uint32_t)USART2_IRQHandler, /* USART2 IRQ=38, index=16+38=54 */
 };
 
-void Default_Handler(void) { while (1); }
+void Default_Handler(void) {
+    /* best-effort fault signature on USART1 (diagnostic) */
+    const char *m = "!!FAULT!!\r\n";
+    while (*m) { while (!(USART1->SR & USART_SR_TXE)); USART1->DR = *m++; }
+    while (1);
+}
 
 /* ========================================================================
  * SysTick — 1 ms tick (168 MHz core clock)
@@ -77,6 +84,10 @@ static void led(int on) {
 }
 static void blink(int ms) { led(1); delay_ms(ms); led(0); delay_ms(ms); }
 static void uart_puts(const char *s) { while (*s) ymodem_putc(*s++); }
+static void uart_put_hex8(uint8_t v) {
+    static const char h[] = "0123456789ABCDEF";
+    ymodem_putc(h[v >> 4]); ymodem_putc(h[v & 15]);
+}
 
 /* ========================================================================
  * Clock — HSE 8MHz → PLL 168MHz
@@ -397,9 +408,31 @@ static int tcp_ota(void)
 {
     char pc_ip[16] = {0}; int offset = 0;
     esp_uart_init();
+    uart_puts("[OTA] tcp_ota start\r\n");
+
+    /* SysTick liveness: spin ~70ms without using _ym_ms.  If _ym_ms did not
+     * advance, SysTick is dead and every _ym_ms-based timeout below (esp_recv /
+     * at_cmd) will hang forever instead of timing out. */
+    { uint32_t a = _ym_ms;
+      for (volatile uint32_t i = 0; i < 4000000; i++);
+      if (_ym_ms == a) uart_puts("[OTA] SYS TICK DEAD\r\n");
+      else             uart_puts("[OTA] systick ok\r\n");
+    }
+
+    /* Diagnostic: bounded hex dump of whatever the ESP is already sending.
+     * (The unbounded esp_drain() below was hanging here, meaning RXNE never
+     *  cleared — the ESP is transmitting continuously. Capture what it is.) */
+    {
+        char d[64]; int n = 0;
+        while (n < 63 && (USART2->SR & USART_SR_RXNE)) d[n++] = (char)(USART2->DR & 0xFF);
+        uart_puts("[OTA] ESP rx=");
+        for (int i = 0; i < n; i++) { uart_put_hex8((uint8_t)d[i]); uart_puts(" "); }
+        uart_puts("\r\n");
+    }
 
     /* 1. AT handshake */
-    if(at_cmd("AT\r\n","OK",500)!=0) return -1;
+    if(at_cmd("AT\r\n","OK",500)!=0) { uart_puts("[OTA] AT fail\r\n"); return -1; }
+    uart_puts("[OTA] AT ok\r\n");
 
     /* 2. query PC IP via CIPSTATUS */
     {
@@ -415,8 +448,9 @@ static int tcp_ota(void)
                 if(e){int l=(int)(e-t); if(l>15)l=15; memcpy(pc_ip,t,l); pc_ip[l]=0;}
             }
         }
-        if(!pc_ip[0]) return -1;
+        if(!pc_ip[0]) { uart_puts("[OTA] no PC IP\r\n"); return -1; }
     }
+    uart_puts("[OTA] PC IP="); uart_puts(pc_ip); uart_puts("\r\n");
 
     /* 3. close any stale connections (APP1 already erased by caller) */
     at_cmd("AT+CIPSERVER=0\r\n","OK",1000);
@@ -438,7 +472,9 @@ static int tcp_ota(void)
       memcpy(p,"AT+CIPSTART=\"TCP\",\"",19);p+=19;
       memcpy(p,pc_ip,strlen(pc_ip));p+=strlen(pc_ip);
       memcpy(p,"\",8888\r\n",8);p+=8;*p=0;
-      if(at_cmd_wait(c,"CONNECT",15000)!=0) return -1;
+      uart_puts("[OTA] CIPSTART to "); uart_puts(pc_ip); uart_puts(":8888\r\n");
+      if(at_cmd_wait(c,"CONNECT",15000)!=0) { uart_puts("[OTA] CIPSTART fail\r\n"); return -1; }
+      uart_puts("[OTA] CIPSTART ok\r\n");
     }
 
     /* 7. enter transparent, run Ymodem over TCP */
@@ -448,7 +484,9 @@ static int tcp_ota(void)
     { char d[64]; esp_recv(d,sizeof(d),500,100); }  /* drain prompt */
     for(;;){ int c=-1; __disable_irq(); if(_rb_r!=_rb_w){c=_rb[_rb_r];_rb_r=(_rb_r+1)%RB_SZ;} __enable_irq(); if(c<0&&(USART2->SR&USART_SR_RXNE))c=(int)(USART2->DR&0xFF); if(c<0)break; }
 
+    uart_puts("[OTA] start ymodem\r\n");
     offset = tcp_ymodem_receive(APP1_BASE, FW_SIZE);
+    uart_puts("[OTA] ymodem ret\r\n");
 
     /* exit transparent, restore settings */
     NVIC_DisableIRQ(USART2_IRQn); delay_ms(1000);
@@ -551,10 +589,12 @@ static void ota_flow(int is_wifi)
     meta_load(&meta);
     int has_backup = (meta.app2_crc != 0) && vector_ok(APP2_BASE);
 
-    if (is_wifi) OLED_ShowString(1, 1, "OTA WiFi");
-    else         OLED_ShowString(1, 1, "OTA Serial");
+    if (is_wifi) { OLED_ShowString(1, 1, "OTA WiFi"); uart_puts("[OTA] ota_flow WIFI\r\n"); }
+    else         { OLED_ShowString(1, 1, "OTA Serial"); }
 
+    uart_puts("[OTA] begin_flash_app1\r\n");
     begin_flash_app1();
+    uart_puts("[OTA] flash done\r\n");
 
     if (receive_firmware(is_wifi)) {
         commit_app1();   /* copy APP1 -> APP2, then jump */
@@ -663,6 +703,16 @@ static void boot_check_and_run(void)
 
 void Reset_Handler(void)
 {
+    /* 1. Copy initialized RW data (.data) from flash to RAM.
+     *    armcc places volatile globals and initialized globals in .data,
+     *    NOT in .bss — so without this, _irq_on/_rb_r/_rb_w/_ym_ms etc.
+     *    hold stale SRAM residue across reset and fault. */
+    unsigned int *rw_src = &Load$$RW_IRAM1$$Base;
+    unsigned int *rw_dst = &Image$$RW_IRAM1$$Base;
+    unsigned int *rw_end = &Image$$RW_IRAM1$$ZI$$Base; /* RW ends where ZI begins */
+    while (rw_dst < rw_end) *rw_dst++ = *rw_src++;
+
+    /* 2. Zero .bss (ZI). */
     unsigned int *bss = &Image$$RW_IRAM1$$ZI$$Base;
     unsigned int *end = &Image$$RW_IRAM1$$ZI$$Limit;
     while (bss < end) *bss++ = 0;

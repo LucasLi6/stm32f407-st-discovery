@@ -5,6 +5,7 @@
  */
 
 #include "pca9685.h"
+#include "i2c_bus.h"
 #include <rtdevice.h>
 #include <board.h>
 
@@ -71,11 +72,13 @@ static int i2c_write_byte(uint8_t byte)
 /* ---- register write (aborts silently on NACK) ---- */
 static int pca_write_reg(uint8_t reg, uint8_t val)
 {
+    i2c_bus_lock();
     i2c_start();
-    if (i2c_write_byte((uint8_t)(PCA9685_ADDR << 1)) != 0) { i2c_stop(); return -1; }
-    if (i2c_write_byte(reg)                          != 0) { i2c_stop(); return -1; }
-    if (i2c_write_byte(val)                          != 0) { i2c_stop(); return -1; }
+    if (i2c_write_byte((uint8_t)(PCA9685_ADDR << 1)) != 0) { i2c_stop(); i2c_bus_unlock(); return -1; }
+    if (i2c_write_byte(reg)                          != 0) { i2c_stop(); i2c_bus_unlock(); return -1; }
+    if (i2c_write_byte(val)                          != 0) { i2c_stop(); i2c_bus_unlock(); return -1; }
     i2c_stop();
+    i2c_bus_unlock();
     return 0;
 }
 

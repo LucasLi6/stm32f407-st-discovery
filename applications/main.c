@@ -16,6 +16,7 @@
 #include "hardware/pushrod.h"
 #include "hardware/cprod.h"
 #include "hardware/lift.h"
+#include "hardware/rc522.h"
 #include "flash_config.h"
 #include "servo_motion.h"
 #include "preset_store.h"
@@ -120,6 +121,10 @@ int main(void)
 
     /* init ESP8266 WiFi (uart2 -> TCP Server port 23), STA or AP mode */
     esp8266_init();
+
+    /* init RC522 RFID reader (used by the 'rfid' shell command) */
+    if (rc522_init() != 0)
+        rt_kprintf("[HW] RC522 not detected (check PA4-PA8 wiring)\r\n");
 
     /* start terminal shell (uart1 + uart2) */
     shell_init();
