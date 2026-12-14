@@ -17,6 +17,7 @@
 #include "../hardware/cprod.h"
 #include "../hardware/lift.h"
 #include "../hardware/rc522.h"
+#include "../hmi.h"
 #include "../servo_motion.h"
 #include "../preset_store.h"
 #include "../thread_store.h"
@@ -203,6 +204,7 @@ static void cmd_help(int argc, char **argv)
     shell_write("  led  on/off   - turn LED on/off\r\n");
     shell_write("  info          - system info\r\n");
     shell_write("  rfid          - scan RFID card (print UID)\r\n");
+    shell_write("  rfid auto [on|off] - show/set auto-run main after RFID success\r\n");
     shell_write("  reset         - reset MCU\r\n");
     shell_write("  ota [serial|wifi] - OTA update\r\n");
     shell_write("  who           - show connections\r\n");
@@ -244,11 +246,42 @@ static void cmd_info(int argc, char **argv)
 static void cmd_rfid(int argc, char **argv)
 {
     uint8_t uid[4];
-    char buf[48];
+    char buf[56];
+
+    /* rfid auto [on|off] — persisted auto-run-main flag */
+    if (argc >= 2 && _ci_eq(argv[1], "auto"))
+    {
+        if (argc == 2)
+        {
+            shell_write(rfid_auto_get() ? "RFID auto: ON\r\n" : "RFID auto: OFF\r\n");
+            return;
+        }
+        if (argc == 3 && _ci_eq(argv[2], "on"))
+        {
+            rfid_auto_set(1);
+            shell_write("RFID auto: ON\r\n");
+            return;
+        }
+        if (argc == 3 && _ci_eq(argv[2], "off"))
+        {
+            rfid_auto_set(0);
+            shell_write("RFID auto: OFF\r\n");
+            return;
+        }
+        shell_write("Usage: rfid auto [on|off]\r\n");
+        return;
+    }
 
     if (rc522_init() != 0)
     {
         shell_write("RC522 not detected\r\n");
+        return;
+    }
+
+    /* one RC522 session at a time (HMI scan vs shell scan) */
+    if (rc522_lock(0) != 0)
+    {
+        shell_write("RFID busy (scan in progress)\r\n");
         return;
     }
 
@@ -261,6 +294,7 @@ static void cmd_rfid(int argc, char **argv)
             if (rc522_request(RT_NULL) == 0 && rc522_anticoll(uid) == 0)
             {
                 rc522_select(uid);   /* activate card so it stops answering REQA */
+                rc522_unlock();
                 rt_snprintf(buf, sizeof(buf), "Card UID: %02X %02X %02X %02X\r\n",
                             uid[0], uid[1], uid[2], uid[3]);
                 shell_write(buf);
@@ -270,6 +304,7 @@ static void cmd_rfid(int argc, char **argv)
         }
     }
 
+    rc522_unlock();
     shell_write("Timeout: no card\r\n");
 }
 
@@ -928,6 +963,7 @@ static void cmd_hardware(int argc, char **argv)
     shell_write("  set S<n> P<m> <deg|OFF> [ms] - save servo preset m\r\n");
     shell_write("  set MP P<m> <UP|DN|OFF>      - save pushrod preset m\r\n");
     shell_write("  set CP P<m> <UP|DN|OFF>      - save CP pushrod preset m\r\n");
+    shell_write("  rfid auto [on|off] - auto-run main after RFID success\r\n");
     shell_write("  Run <name>      - run thread script (Thread1..16)\r\n");
     shell_write("  sync <name>     - script line: start thread in parallel (max 3 extra)\r\n");
     shell_write("  edit <name>     - edit thread; then insert/edit/delete/quit\r\n");
@@ -939,7 +975,7 @@ static const struct shell_cmd _table[] = {
     {"help",  "show help",       cmd_help},
     {"led",   "led <on|off|blink>", cmd_led},
     {"info",  "system info",     cmd_info},
-    {"rfid",  "scan RFID card (print UID)", cmd_rfid},
+    {"rfid",  "scan RFID card / rfid auto [on|off]", cmd_rfid},
     {"reset", "reset mcu",       cmd_reset},
     {"ota",   "reboot to OTA mode", cmd_ota},
     {"who",   "connections",     cmd_who},
@@ -1031,6 +1067,13 @@ static void shell_exec(char *line)
     /* ---- show: read-only, always allowed ---- */
     if (_ci_eq(argv[0], "show")) { cmd_show(argc, argv); return; }
 
+    /* ---- rfid auto config: allowed even while a script is running ---- */
+    if (_ci_eq(argv[0], "rfid") && argc >= 2 && _ci_eq(argv[1], "auto"))
+    {
+        cmd_rfid(argc, argv);
+        return;
+    }
+
     /* ---- running script: block hardware commands ---- */
     if (thread_store_running() && _is_hw_cmd(argv[0])) {
         shell_write("Thread is running\r\n");
@@ -1042,7 +1085,11 @@ static void shell_exec(char *line)
         if (argc < 2) { shell_write("Usage: edit <thread_name>\r\n"); return; }
         int idx = thread_store_index(argv[1]);
         if (idx < 0) { shell_write("Thread not found\r\n"); return; }
-        thread_store_edit_begin(idx);
+        if (thread_store_edit_begin(idx) < 0)
+        {
+            shell_write("Thread is running\r\n");
+            return;
+        }
         _in_edit = 1;
         thread_store_edit_show(shell_write);
         return;

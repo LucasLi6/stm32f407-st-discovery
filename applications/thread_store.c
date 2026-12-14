@@ -4,6 +4,7 @@
 
 #include "thread_store.h"
 #include "flash_config.h"
+#include "hmi.h"
 #include "servo_motion.h"
 #include "preset_store.h"
 #include "hardware/relay.h"
@@ -39,6 +40,8 @@ static uint32_t _fw_hash = 0;
 /* runner state */
 static volatile int       _running = 0;
 static volatile int       _stop = 0;
+static volatile int       _run_failed = 0;   /* known execution failure */
+static volatile int       _main_active = 0;  /* top-level main making in progress */
 static int                _run_idx = -1;
 static rt_thread_t        _runner_tid = RT_NULL;
 static struct rt_semaphore _run_sem;
@@ -136,6 +139,7 @@ static void _sync_start(const char *name)
     if (t < 0)
     {
         char msg[THREAD_NAME_MAX + 32];
+        _run_failed = 1;
         rt_snprintf(msg, sizeof(msg), "sync: unknown thread %s\r\n", name);
         shell_put(msg);
         return;
@@ -173,6 +177,7 @@ static void _sync_start(const char *name)
     if (dup)
     {
         char msg[THREAD_NAME_MAX + 40];
+        _run_failed = 1;
         rt_snprintf(msg, sizeof(msg), "sync %s: already running, skipped\r\n",
                     thread_store_name(t));
         shell_put(msg);
@@ -180,6 +185,7 @@ static void _sync_start(const char *name)
     }
     if (slot == 0)
     {
+        _run_failed = 1;
         shell_put("sync: no free parallel slot (max 3)\r\n");
         return;
     }
@@ -202,6 +208,7 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
     if (c0 == 'S' && _ci_eq(cmd, "SYNC"))
     {
         if (ac >= 2) _sync_start(av[1]);
+        else _run_failed = 1;
         return;
     }
 
@@ -209,8 +216,8 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
     if (c0 == 'S' && cmd[1])
     {
         int n = atoi(cmd + 1);
-        if (n < 0 || n > 15) return;
-        if (ac < 2) return;
+        if (n < 0 || n > 15) { _run_failed = 1; return; }
+        if (ac < 2) { _run_failed = 1; return; }
 
         if (_ci_eq(av[1], "OFF")) { servo_motion_off((uint8_t)n); return; }
 
@@ -222,12 +229,14 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
                 int d = preset_apply_servo((uint8_t)n, (uint8_t)m);
                 if (d > 0) _wait_servo((uint8_t)n);
             }
+            else _run_failed = 1;
             return;
         }
 
         int deg = atoi(av[1]);
         int ms  = (ac >= 3) ? atoi(av[2]) : 0;
-        servo_motion_move((uint8_t)n, (uint16_t)deg, (uint16_t)ms);
+        if (servo_motion_move((uint8_t)n, (uint16_t)deg, (uint16_t)ms) != 0)
+            _run_failed = 1;
         if (ms > 0) _wait_servo((uint8_t)n);
         return;
     }
@@ -236,30 +245,37 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
     if (c0 == 'R' && (cmd[1] == 'L' || cmd[1] == 'l') && cmd[2])
     {
         int n = atoi(cmd + 2);
-        if (n != 1) return;
-        if (ac < 2) return;
+        if (n != 1) { _run_failed = 1; return; }
+        if (ac < 2) { _run_failed = 1; return; }
         if (_ci_eq(av[1], "ON"))      relay_set(n, 1);
         else if (_ci_eq(av[1], "OFF")) relay_set(n, 0);
+        else _run_failed = 1;
         return;
     }
 
     /* MP UP|DN|END|OFF|P<m> [ms] —— ms/END 给定时 = 运动并顺序等待 */
     if (c0 == 'M' && (cmd[1] == 'P' || cmd[1] == 'p') && !cmd[2])
     {
-        if (ac < 2) return;
+        if (ac < 2) { _run_failed = 1; return; }
         if (_ci_eq(av[1], "OFF")) { pushrod_off(); return; }
-        if (_ci_eq(av[1], "END")) { pushrod_move_end(); while (pushrod_busy() && !_stop) rt_thread_mdelay(5); return; }
+        if (_ci_eq(av[1], "END"))
+        {
+            if (pushrod_move_end() != 0) _run_failed = 1;
+            while (pushrod_busy() && !_stop) rt_thread_mdelay(5);
+            return;
+        }
         if (av[1][0] == 'P' || av[1][0] == 'p')
         {
             int m = atoi(av[1] + 1);
             if (m >= 1 && m <= PRESET_POSITIONS) preset_apply_pushrod((uint8_t)m);
+            else _run_failed = 1;
             return;
         }
 
         int dir;
         if      (_ci_eq(av[1], "UP")) dir = PUSHROD_UP;
         else if (_ci_eq(av[1], "DN")) dir = PUSHROD_DOWN;
-        else return;
+        else { _run_failed = 1; return; }
 
         if (ac >= 3)
         {
@@ -268,7 +284,7 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
             if (ms > PUSHROD_MAX_MS) ms = PUSHROD_MAX_MS;
             if (ms > 0)
             {
-                pushrod_move(dir, (uint32_t)ms);
+                if (pushrod_move(dir, (uint32_t)ms) != 0) _run_failed = 1;
                 while (pushrod_busy() && !_stop) rt_thread_mdelay(5);
                 return;
             }
@@ -280,19 +296,20 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
     /* CP UP|DN|OFF|P<m> [ms] —— 与 MP 同逻辑（继电器 4/5） */
     if (c0 == 'C' && (cmd[1] == 'P' || cmd[1] == 'p') && !cmd[2])
     {
-        if (ac < 2) return;
+        if (ac < 2) { _run_failed = 1; return; }
         if (_ci_eq(av[1], "OFF")) { cprod_off(); return; }
         if (av[1][0] == 'P' || av[1][0] == 'p')
         {
             int m = atoi(av[1] + 1);
             if (m >= 1 && m <= PRESET_POSITIONS) preset_apply_cprod((uint8_t)m);
+            else _run_failed = 1;
             return;
         }
 
         int dir;
         if      (_ci_eq(av[1], "UP")) dir = CPROD_UP;
         else if (_ci_eq(av[1], "DN")) dir = CPROD_DOWN;
-        else return;
+        else { _run_failed = 1; return; }
 
         if (ac >= 3)
         {
@@ -301,7 +318,7 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
             if (ms > CPROD_MAX_MS) ms = CPROD_MAX_MS;
             if (ms > 0)
             {
-                cprod_move(dir, (uint32_t)ms);
+                if (cprod_move(dir, (uint32_t)ms) != 0) _run_failed = 1;
                 while (cprod_busy() && !_stop) rt_thread_mdelay(5);
                 return;
             }
@@ -314,27 +331,27 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
      * 定时/到位运动都监控该方向限位，触发即停，脚本顺序等待到结束 */
     if (_ci_eq(cmd, "LIFT"))
     {
-        if (ac < 2) return;
+        if (ac < 2) { _run_failed = 1; return; }
         if (_ci_eq(av[1], "OFF") || _ci_eq(av[1], "STOP")) { lift_off(); return; }
 
         int dir;
         if      (_ci_eq(av[1], "UP")) dir = LIFT_UP;
         else if (_ci_eq(av[1], "DN")) dir = LIFT_DN;
-        else return;
+        else { _run_failed = 1; return; }
 
         if (ac < 3 || _ci_eq(av[2], "END"))
         {
-            lift_move_end(dir);
+            if (lift_move_end(dir) != 0) _run_failed = 1;
             while (lift_busy() && !_stop) rt_thread_mdelay(5);
             return;
         }
 
         int ms;
-        if (!_atoi_strict(av[2], &ms) || ms < 0) return;
+        if (!_atoi_strict(av[2], &ms) || ms < 0) { _run_failed = 1; return; }
         if (ms > LIFT_MAX_MS) ms = LIFT_MAX_MS;
         if (ms > 0)
         {
-            lift_move(dir, (uint32_t)ms);
+            if (lift_move(dir, (uint32_t)ms) != 0) _run_failed = 1;
             while (lift_busy() && !_stop) rt_thread_mdelay(5);
         }
         return;
@@ -343,17 +360,18 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
     /* Run <线程名> —— 嵌套执行其它线程；目标已在调用栈中（递归）则拒绝 */
     if (c0 == 'R' && _ci_eq(cmd, "RUN"))
     {
-        if (ac < 2) return;
+        if (ac < 2) { _run_failed = 1; return; }
         int t = thread_store_index(av[1]);
-        if (t < 0) return;                       /* 未知线程名：忽略 */
+        if (t < 0) { _run_failed = 1; return; }  /* unknown thread: failure */
         if (_run_in_stack(ctx, t))
         {
             char msg[THREAD_NAME_MAX + 32];
+            _run_failed = 1;
             rt_snprintf(msg, sizeof(msg), "Recursive Run %s ignored\r\n", thread_store_name(t));
             shell_put(msg);
             return;
         }
-        if (ctx->depth >= THREAD_MAX) { shell_put("Run nesting too deep\r\n"); return; }
+        if (ctx->depth >= THREAD_MAX) { _run_failed = 1; shell_put("Run nesting too deep\r\n"); return; }
         _run_script(ctx, t);
         return;
     }
@@ -361,7 +379,7 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
     /* D <ms> */
     if (c0 == 'D' && !cmd[1])
     {
-        if (ac < 2) return;
+        if (ac < 2) { _run_failed = 1; return; }
         int ms = atoi(av[1]);
         if (ms < 0) ms = 0;
         uint32_t remain = (uint32_t)ms;
@@ -373,6 +391,9 @@ static void _script_exec_line(run_ctx_t *ctx, char *line)
         }
         return;
     }
+
+    /* unrecognized script command: known execution failure */
+    _run_failed = 1;
 }
 
 /* validate one script line against the command grammar (case-insensitive).
@@ -543,12 +564,23 @@ static void _runner(void *p)
     {
         rt_sem_take(&_run_sem, RT_WAITING_FOREVER);
         int idx = _run_idx;
-        _stop = 0;
+        int is_main = _ci_eq(thread_store_name(idx), "main");
         ctx->depth = 0;
         ctx->run_idx = idx;
         rt_enter_critical();
         ctx->busy = 1;
         rt_exit_critical();
+
+        /* Top-level main only: notify HMI before the script really starts.
+         * (_stop was already cleared atomically in thread_store_run; do NOT
+         * clear it here or a stop issued just after Run would be swallowed.) */
+        if (is_main)
+        {
+            rt_enter_critical();
+            _main_active = 1;
+            rt_exit_critical();
+            hmi_notify_main_start();
+        }
 
         _run_script(ctx, idx);
 
@@ -570,7 +602,21 @@ static void _runner(void *p)
             rt_thread_mdelay(5);
         }
 
+        /* Final main status after all parallel workers joined.  Send while
+         * _running is still 1 so no new order can start before this frame. */
+        if (is_main)
+        {
+            int ok = (!_stop && !_run_failed) ? 1 : 0;
+            rt_enter_critical();
+            _main_active = 0;
+            rt_exit_critical();
+            hmi_notify_main_done(ok);
+        }
+
+        rt_enter_critical();
         _running = 0;
+        rt_exit_critical();
+
         /* UTF-8 byte escapes (ARMCC V5 reads source as GBK, keep literals ASCII):
          * "<name> 执行完毕" / "<name> 已停止" */
         char msg[THREAD_NAME_MAX + 24];
@@ -680,6 +726,12 @@ int thread_store_init(void)
 
     flash_config_register(THREAD_FLASH_BASE, THREAD_FLASH_SIZE, _thread_wb);
 
+    _running = 0;
+    _stop = 0;
+    _run_failed = 0;
+    _main_active = 0;
+    _edit_idx = -1;
+
     rt_sem_init(&_run_sem, "thrsem", 0, RT_IPC_FLAG_FIFO);
     _runner_tid = rt_thread_create("thrun", _runner, RT_NULL, 4096, 18, 10);
     if (_runner_tid != RT_NULL) rt_thread_startup(_runner_tid);
@@ -729,16 +781,31 @@ int thread_store_index(const char *name)
 int thread_store_run(int i)
 {
     if (i < 0 || i >= THREAD_MAX) return -1;
-    if (_running) return -1;
+
+    /* Atomic busy-check + state setup: no new order may start while another
+     * script is running (or while a script is being edited).  _stop is reset
+     * here only, under the same critical section, so a stop issued right
+     * after Run is never cleared by the runner thread. */
+    rt_enter_critical();
+    if (_running || _edit_idx >= 0)
+    {
+        rt_exit_critical();
+        return -1;
+    }
     _run_idx = i;
     _stop = 0;
+    _run_failed = 0;
     _running = 1;
+    rt_exit_critical();
+
     rt_sem_release(&_run_sem);
     return 0;
 }
 
 void thread_store_stop(void) { _stop = 1; }
 int  thread_store_running(void) { return _running; }
+int  thread_store_main_active(void) { return _main_active; }
+int  thread_store_editing(void) { return (_edit_idx >= 0) ? 1 : 0; }
 
 /* ---- editor ---- */
 
@@ -752,7 +819,15 @@ static void _copy_line(char *dst, const char *src)
 int thread_store_edit_begin(int i)
 {
     if (i < 0 || i >= THREAD_MAX) return -1;
+
+    rt_enter_critical();
+    if (_running)
+    {
+        rt_exit_critical();
+        return -1;
+    }
     _edit_idx = i;
+    rt_exit_critical();
     _edit_n = 0;
 
     if (_thr_len[i] > 0)

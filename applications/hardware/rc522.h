@@ -15,4 +15,9 @@ int  rc522_request(uint8_t atqa[2]);       /* REQA; 0 = a card answered */
 int  rc522_anticoll(uint8_t uid[4]);       /* read 4-byte UID, verify BCC */
 int  rc522_select(const uint8_t uid[4]);   /* select card (it then stops answering REQA) */
 
+/* Session lock: serialize whole scan sessions between shell `rfid` and HMI.
+ * timeout_ms < 0 waits forever, 0 = try once. 0 = acquired, -1 = busy. */
+int  rc522_lock(int timeout_ms);
+void rc522_unlock(void);
+
 #endif

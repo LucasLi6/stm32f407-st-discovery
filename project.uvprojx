@@ -406,6 +406,11 @@
               <FilePath>applications\thread_store.c</FilePath>
             </File>
             <File>
+              <FileName>hmi.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>applications\hmi.c</FilePath>
+            </File>
+            <File>
               <FileName>main.c</FileName>
               <FileType>1</FileType>
               <FilePath>applications\main.c</FilePath>

@@ -24,9 +24,11 @@ const char *thread_store_name(int i);
 const char *thread_store_text(int i);        /* current script text */
 int  thread_store_index(const char *name);   /* -1 if not found */
 
-int  thread_store_run(int i);                /* start script i; -1 if busy */
+int  thread_store_run(int i);                /* start script i; -1 if busy/editing */
 void thread_store_stop(void);                /* request stop */
 int  thread_store_running(void);             /* 1 if a script is running */
+int  thread_store_main_active(void);         /* 1 while top-level main is making */
+int  thread_store_editing(void);             /* 1 if a script is being edited */
 
 /* ---- line editor (one thread at a time) ---- */
 int  thread_store_edit_begin(int i);         /* returns line count */

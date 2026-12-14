@@ -1,0 +1,60 @@
+// ============================================================
+// Timer tm0 (tim=100ms, en=1) - status poll timer
+// In recmod=0 the MCU's ASCII commands directly write sys0/sys1/sys2.
+// Each handled value is reset (sys0/sys1 -> 0, sys2 -> 9) so the
+// next command with the same value is detected again.
+// ============================================================
+
+if(ui_ready==0)
+{
+  ui_ready=1
+  t1.txt="Idle"
+}
+
+// sys0=1 : MCU init ACK
+if(sys0==1)
+{
+  online=1
+  t0.txt="Ready"
+  sys0=0
+}
+
+// sys1=1/2/3 : RFID result
+if(sys1==1)
+{
+  t0.txt="Valid"
+  busy=0
+  tick=0
+  sys1=0
+}
+if(sys1==2)
+{
+  t0.txt="Invalid"
+  busy=0
+  tick=0
+  sys1=0
+}
+if(sys1==3)
+{
+  t0.txt="Timeout"
+  busy=0
+  tick=0
+  sys1=0
+}
+
+// sys2=4/5/0 : main script making status
+if(sys2==4)
+{
+  t1.txt="Making"
+  sys2=9
+}
+if(sys2==5)
+{
+  t1.txt="Finished"
+  sys2=9
+}
+if(sys2==0)
+{
+  t1.txt="Idle"
+  sys2=9
+}

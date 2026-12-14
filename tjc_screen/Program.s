@@ -1,17 +1,21 @@
 // ============================================================
-// 陶晶驰 USART HMI 串口屏 — 上电初始化 (Program.s)
-// 这些代码只在上电时运行一次，必须写在 page 之前
+// TJC USART HMI screen - power-on init (Program.s)
+// recmod=0 (passive/command mode): MCU sends native ASCII
+// commands such as "sys0=1" terminated by FF FF FF.
 // ============================================================
 
-// 全局变量（只支持 4 字节有符号 int）
-int sys0=0,sys1=0,sys2=0
-int busy=0       // 1 = 正在等待单片机返回刷卡结果
-int online=0     // 1 = 已收到单片机 PONG，握手成功
-int tick=0       // 用于屏侧超时保护（每秒 +1）
+// MCU -> screen status variables (4-byte signed int)
+// sys2 starts at 9 (sentinel != 0/4/5); handled values reset to 9.
+int sys0=0,sys1=0,sys2=9
 
-// 串口与主动解析配置
-bauds=115200     // 必须与单片机 USART3 一致
+int busy=0       // 1 = waiting for RFID result
+int online=0     // 1 = MCU handshake ACK received (sys0=1)
+int tick=0       // screen-side fallback timeout counter (seconds)
+int ui_ready=0   // 1 = initial control texts set
+
+// Serial parameters: must match MCU USART3
+bauds=115200
 dim=100
-recmod=1         // 开启主动解析：串口数据只进入接收缓冲区，由 tm0 解析
+recmod=0         // passive string-command parsing mode
 
-page main        // 上电进入主页面（page 之后的代码不会执行）
+page main        // enter main page; code after page does not run

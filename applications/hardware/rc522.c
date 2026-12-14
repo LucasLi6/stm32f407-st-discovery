@@ -97,6 +97,25 @@ static void rc522_write_reg(uint8_t reg, uint8_t val)
     RC522_CS(1);
 }
 
+static struct rt_mutex _rc522_mtx;
+static int _rc522_mtx_ready = 0;
+
+int rc522_lock(int timeout_ms)
+{
+    rt_int32_t ticks;
+    if (!_rc522_mtx_ready) return -1;
+    if (timeout_ms < 0)
+        ticks = RT_WAITING_FOREVER;
+    else
+        ticks = (rt_int32_t)rt_tick_from_millisecond(timeout_ms);
+    return (rt_mutex_take(&_rc522_mtx, ticks) == RT_EOK) ? 0 : -1;
+}
+
+void rc522_unlock(void)
+{
+    if (_rc522_mtx_ready) rt_mutex_release(&_rc522_mtx);
+}
+
 int rc522_init(void)
 {
     static int inited = 0;
@@ -104,6 +123,8 @@ int rc522_init(void)
 
     if (inited) return result;   /* idempotent: probe once, cache the outcome */
     inited = 1;
+    rt_mutex_init(&_rc522_mtx, "rc522", RT_IPC_FLAG_FIFO);
+    _rc522_mtx_ready = 1;
 
     rt_pin_mode(RC522_CS_PIN, PIN_MODE_OUTPUT);
     rt_pin_mode(RC522_SCK_PIN, PIN_MODE_OUTPUT);

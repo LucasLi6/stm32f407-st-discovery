@@ -18,6 +18,7 @@
 #include "hardware/lift.h"
 #include "hardware/rc522.h"
 #include "flash_config.h"
+#include "hmi.h"
 #include "servo_motion.h"
 #include "preset_store.h"
 #include "thread_store.h"
@@ -93,9 +94,10 @@ int main(void)
     if (pca9685_init() != 0)
         rt_kprintf("[HW] PCA9685 not detected (check PB6/PB7 wiring)\r\n");
 
-    /* unified sector-2 flash config (WiFi + presets + thread scripts) */
+    /* unified sector-2 flash config (WiFi + presets + thread scripts + rfid auto) */
     flash_config_init();
     wifi_config_init();
+    rfid_auto_config_init();
     servo_motion_init();
     {
         int need_commit = 0;
@@ -119,12 +121,15 @@ int main(void)
         rt_strncpy(g_ap_pass, pass, 64); g_ap_pass[64] = '\0';
     }
 
-    /* init ESP8266 WiFi (uart2 -> TCP Server port 23), STA or AP mode */
-    esp8266_init();
-
-    /* init RC522 RFID reader (used by the 'rfid' shell command) */
+    /* init RC522 RFID reader (used by 'rfid' shell command + HMI scan) */
     if (rc522_init() != 0)
         rt_kprintf("[HW] RC522 not detected (check PA4-PA8 wiring)\r\n");
+
+    /* init TJC HMI serial screen on UART3 (PB10 TX / PB11 RX, 115200 8N1) */
+    hmi_init();
+
+    /* init ESP8266 WiFi (uart2 -> TCP Server port 23), STA or AP mode */
+    esp8266_init();
 
     /* start terminal shell (uart1 + uart2) */
     shell_init();
